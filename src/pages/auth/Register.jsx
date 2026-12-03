@@ -100,6 +100,40 @@ const iconInInput = {
 
 const labelStyle = { display: 'block', fontSize: 13, fontWeight: 500, color: C.navy, marginBottom: 8 }
 
+// YENİ: doktor kaydından sonra gösterilen "başvurunuz alındı" ekranı
+function PendingApprovalScreen({ firstName, email }) {
+  return (
+    <div style={{
+      minHeight: '100vh', backgroundColor: C.bg, fontFamily: 'Inter, sans-serif',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px',
+    }}>
+      <div style={{ width: '100%', maxWidth: 440 }}>
+        <div style={{ marginBottom: 32 }}>
+          <BrandMark />
+        </div>
+        <div style={{
+          backgroundColor: C.white, border: `1px solid ${C.border}`, borderRadius: 16,
+          padding: 28, boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
+        }}>
+          <CheckCircle2 size={32} color={C.primary} style={{ marginBottom: 16 }} />
+          <h2 style={{ fontSize: 24, fontWeight: 700, color: C.navy, margin: '0 0 10px' }}>
+            Application received{firstName ? `, Dr. ${firstName}` : ''}
+          </h2>
+          <p style={{ fontSize: 15, color: C.body, lineHeight: 1.6, margin: '0 0 12px' }}>
+            Doctor accounts are reviewed by an administrator before they can access patient data.
+          </p>
+          <p style={{ fontSize: 15, color: C.body, lineHeight: 1.6, margin: '0 0 24px' }}>
+            You can sign in with <strong style={{ color: C.navy }}>{email}</strong> once your account is approved.
+          </p>
+          <Link to="/login" className="mg-link" style={{ fontWeight: 600, color: C.primary, textDecoration: 'none', fontSize: 15 }}>
+            Back to sign in
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Register() {
   const [role, setRole] = useState('PATIENT')
   const [firstName, setFirstName] = useState('')
@@ -110,6 +144,8 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  // YENİ: doktor kaydından sonra "onay bekleniyor" ekranını göstermek için
+  const [pendingApproval, setPendingApproval] = useState(false)
 
   // Sayfa İLK açıldığında oturum var mıydı? (Login'deki gibi, bir kez okunur)
   const [initialSession] = useState(() => ({
@@ -124,6 +160,11 @@ export default function Register() {
   const existingPath = initialSession.token ? dashboardPath(initialSession.role) : null
   if (existingPath) {
     return <Navigate to={existingPath} replace />
+  }
+
+  // YENİ: doktor başvurusu alındıysa formun yerine bilgi ekranı göster
+  if (pendingApproval) {
+    return <PendingApprovalScreen firstName={firstName.trim()} email={email.trim()} />
   }
 
   // Şifre tekrar alanı doldurulmaya başlandıysa eşleşmeyi canlı göster
@@ -156,6 +197,11 @@ export default function Register() {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
       })
+      // YENİ: doktor hesapları admin onayı bekler; token gelmez, panele gidilmez
+      if (response.data.status === 'PENDING') {
+        setPendingApproval(true)
+        return
+      }
       // ÖNEMLİ: await ile bekliyoruz ki profil bilgileri (ad, id) panel açılmadan yüklensin
       await login(response.data)
       navigate(dashboardPath(response.data.role) || '/login', { replace: true })
@@ -292,7 +338,7 @@ export default function Register() {
                     onChange={(e) => setFirstName(e.target.value)}
                     onInvalid={setMessage(FIRST_NAME_MESSAGE)}
                     onInput={clearMessage}
-                    placeholder="Name"
+                    placeholder="Ayşe"
                     maxLength={100}
                     required
                     style={inputStyle(42, 14)}
@@ -311,7 +357,7 @@ export default function Register() {
                   onChange={(e) => setLastName(e.target.value)}
                   onInvalid={setMessage(LAST_NAME_MESSAGE)}
                   onInput={clearMessage}
-                  placeholder="Surname"
+                  placeholder="Kaya"
                   maxLength={100}
                   required
                   style={inputStyle(14, 14)}

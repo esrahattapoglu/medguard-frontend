@@ -57,6 +57,11 @@ function getErrorMessage(err) {
     return "Can't reach the server. Check that the backend is running and try again."
   }
   const status = err.response.status
+  // YENİ: 403 = şifre doğru ama hesap aktif değil (örn. admin onayı bekleniyor).
+  // Backend'in gönderdiği açıklayıcı mesajı olduğu gibi göster.
+  if (status === 403 && err.response.data?.message) {
+    return err.response.data.message
+  }
   if (status === 400 || status === 401 || status === 403) {
     return 'The email or password is incorrect. Check them and try again.'
   }
