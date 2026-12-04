@@ -7,6 +7,7 @@ import { getAllDrugs, createDrug, updateDrug, deleteDrug } from '../../api/drugA
 import { getAllPatients } from '../../api/patientApi'
 import { getAllDoctors } from '../../api/doctorApi'
 import { getAllActiveIngredients } from '../../api/activeIngredientApi'
+import { getPendingDoctors, approveUser, rejectUser } from '../../api/adminApi'
 
 /* ---------- Design tokens ---------- */
 const C = {
@@ -412,6 +413,75 @@ function SkeletonRows() {
 
 /* ---------- Ana sayfa ---------- */
 
+/* ---------- YENİ: Onay bekleyen doktorlar ---------- */
+
+function PendingDoctorsSection({ doctors, actingId, confirmRejectId, error, onApprove, onReject, onCancelReject }) {
+  return (
+    <section style={{
+      background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, boxShadow: SHADOW, overflow: 'hidden',
+    }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10,
+        padding: '20px 24px', borderBottom: `1px solid ${C.border}`,
+      }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: C.navy }}>Pending doctor approvals</h2>
+        <span style={{
+          fontSize: 12, fontWeight: 700, color: '#B45309', background: '#FFFBEB',
+          padding: '3px 10px', borderRadius: 999,
+        }}>
+          {doctors.length}
+        </span>
+      </div>
+
+      {error && (
+        <div style={{
+          margin: '16px 24px 0', padding: '10px 14px', borderRadius: 10, background: C.dangerBg,
+          border: '1px solid #F6D5D5', color: C.danger, fontSize: 13,
+        }}>
+          {error}
+        </div>
+      )}
+
+      <div>
+        {doctors.map((d) => {
+          const busy = actingId === d.user_id
+          const confirming = confirmRejectId === d.user_id
+          return (
+            <div key={d.user_id} className="mg-pending-row" style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+              padding: '16px 24px', borderBottom: `1px solid ${C.border}`, flexWrap: 'wrap',
+            }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: C.navy }}>Dr. {d.first_name} {d.last_name}</div>
+                <div style={{ fontSize: 13, color: C.subtle, marginTop: 2 }}>
+                  {d.email}{d.specialization ? ` · ${d.specialization}` : ''}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {confirming ? (
+                  <>
+                    <OutlineButton onClick={onCancelReject}>Cancel</OutlineButton>
+                    <DangerButton onClick={() => onReject(d.user_id)} disabled={busy}>
+                      {busy ? 'Rejecting...' : 'Confirm reject'}
+                    </DangerButton>
+                  </>
+                ) : (
+                  <>
+                    <OutlineButton onClick={() => onReject(d.user_id)}>Reject</OutlineButton>
+                    <GreenButton onClick={() => onApprove(d.user_id)} disabled={busy}>
+                      {busy ? 'Approving...' : 'Approve'}
+                    </GreenButton>
+                  </>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 export default function AdminDashboard() {
   const [drugs, setDrugs] = useState([])
   const [activeIngredients, setActiveIngredients] = useState([])
@@ -423,6 +493,53 @@ export default function AdminDashboard() {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [modalError, setModalError] = useState(null)
+  // YENİ: onay bekleyen doktorlar
+  const [pendingDoctors, setPendingDoctors] = useState([])
+  const [actingId, setActingId] = useState(null)
+  const [confirmRejectId, setConfirmRejectId] = useState(null)
+  const [pendingError, setPendingError] = useState(null)
+
+  // YENİ: onay bekleyen doktorları ayrı yükle (ilaç kataloğunun yüklenmesini etkilemesin)
+  useEffect(() => {
+    getPendingDoctors()
+      .then((res) => setPendingDoctors(res.data))
+      .catch((err) => console.error(err))
+  }, [])
+
+  // YENİ: onayla
+  const handleApprove = (userId) => {
+    setActingId(userId)
+    setPendingError(null)
+    approveUser(userId)
+      .then(() => {
+        setPendingDoctors((prev) => prev.filter((d) => d.user_id !== userId))
+      })
+      .catch((err) => {
+        console.error(err)
+        setPendingError("Couldn't approve this account. Refresh the page and try again.")
+      })
+      .finally(() => setActingId(null))
+  }
+
+  // YENİ: reddet (ilk tıklamada onay ister, ikinci tıklamada reddeder)
+  const handleReject = (userId) => {
+    if (confirmRejectId !== userId) {
+      setConfirmRejectId(userId)
+      return
+    }
+    setActingId(userId)
+    setPendingError(null)
+    rejectUser(userId)
+      .then(() => {
+        setPendingDoctors((prev) => prev.filter((d) => d.user_id !== userId))
+        setConfirmRejectId(null)
+      })
+      .catch((err) => {
+        console.error(err)
+        setPendingError("Couldn't reject this account. Refresh the page and try again.")
+      })
+      .finally(() => setActingId(null))
+  }
 
   useEffect(() => {
     Promise.all([
@@ -523,6 +640,19 @@ export default function AdminDashboard() {
           <StatCard icon={<Users size={22} />} fg={C.green} bg="#ECFDF3" value={loading ? '...' : String(patientCount)} label="Total Patients" />
           <StatCard icon={<Stethoscope size={22} />} fg={C.purple} bg={C.purpleBg} value={loading ? '...' : String(doctorCount)} label="Total Doctors" />
         </div>
+
+        {/* YENİ: sadece onay bekleyen doktor varsa görünür */}
+        {pendingDoctors.length > 0 && (
+          <PendingDoctorsSection
+            doctors={pendingDoctors}
+            actingId={actingId}
+            confirmRejectId={confirmRejectId}
+            error={pendingError}
+            onApprove={handleApprove}
+            onReject={handleReject}
+            onCancelReject={() => setConfirmRejectId(null)}
+          />
+        )}
 
         <section style={{
           background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, boxShadow: SHADOW, overflow: 'hidden',
